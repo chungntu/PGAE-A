@@ -1,0 +1,116 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+<title>Score density</title>
+<style>
+  body{margin:0;background:#fff;display:flex;justify-content:center;align-items:center;padding:16px;}
+  canvas,svg{display:block;}
+</style></head><body>
+
+<canvas id="cv" width="860" height="340"></canvas>
+<script>
+const D=__DATA_JSON__;
+const cv=document.getElementById('cv');
+const ctx=cv.getContext('2d');
+const W=860,H=340,mt=36,mb=58,ml=60,mr=24,gap=54;
+const DPR=4; cv.width=W*DPR; cv.height=H*DPR; cv.style.width=W+'px'; cv.style.height=H+'px'; ctx.scale(DPR,DPR);
+const pw=(W-ml-mr-gap)/2, ph=H-mt-mb;
+
+function silverman(data){
+  const n=data.length;
+  const mean=data.reduce((a,b)=>a+b,0)/n;
+  const std=Math.sqrt(data.reduce((a,b)=>a+(b-mean)**2,0)/(n-1));
+  return 0.9*std*Math.pow(n,-0.2);
+}
+
+function kde(data,h,xpts){
+  return xpts.map(x=>{
+    const s=data.reduce((acc,xi)=>acc+Math.exp(-0.5*((x-xi)/h)**2),0);
+    return s/(data.length*h*Math.sqrt(2*Math.PI));
+  });
+}
+
+function pct(arr,p){const s=[...arr].sort((a,b)=>a-b);return s[Math.min(s.length-1,Math.floor(s.length*p))];}
+// Normalize each detector by its own healthy 95th-percentile alarm threshold, so
+// both panels share the axis x = score / threshold (healthy 95th pct sits at 1).
+function norm(h,d){const t=pct(h,0.95);return {h:h.map(v=>v/t), d:d.map(v=>v/t)};}
+const A=norm(D.sp_h,D.sp_d), B=norm(D.sa_h,D.sa_d);
+const xhi=5;   // common x-axis: five times the alarm threshold
+function drawPanel(hData,dData,x0,titleStr){
+  const hClip=hData.filter(v=>v<=xhi), dClip=dData.filter(v=>v<=xhi);
+  const xpts=Array.from({length:200},(_,i)=>xhi*i/199);
+  const ky_h=kde(hClip,silverman(hClip),xpts), ky_d=kde(dClip,silverman(dClip),xpts);
+  const ymax=Math.ceil(Math.max(...ky_h,...ky_d)/0.5)*0.5;
+  function fx(v){return x0+v/xhi*pw;}
+  function fy(v){return mt+ph-v/ymax*ph;}
+  // grid
+  ctx.strokeStyle='#e8e8e8'; ctx.lineWidth=0.8;
+  for(let v=0.5; v<=ymax+1e-9; v+=0.5){
+    const y=mt+ph*(1-v/ymax);
+    ctx.beginPath(); ctx.moveTo(x0,y); ctx.lineTo(x0+pw,y); ctx.stroke();
+  }
+  // fill under KDE curves
+  ctx.globalAlpha=0.25;
+  // healthy fill
+  ctx.fillStyle='#1565c0';
+  ctx.beginPath(); ctx.moveTo(fx(xpts[0]),mt+ph);
+  ky_h.forEach((v,i)=>ctx.lineTo(fx(xpts[i]),fy(v)));
+  ctx.lineTo(fx(xpts[199]),mt+ph); ctx.closePath(); ctx.fill();
+  // damaged fill
+  ctx.fillStyle='#c62828';
+  ctx.beginPath(); ctx.moveTo(fx(xpts[0]),mt+ph);
+  ky_d.forEach((v,i)=>ctx.lineTo(fx(xpts[i]),fy(v)));
+  ctx.lineTo(fx(xpts[199]),mt+ph); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha=1.0;
+  // KDE lines
+  ctx.strokeStyle='#1565c0'; ctx.lineWidth=2.0;
+  ctx.beginPath();
+  ky_h.forEach((v,i)=>i===0?ctx.moveTo(fx(xpts[i]),fy(v)):ctx.lineTo(fx(xpts[i]),fy(v)));
+  ctx.stroke();
+  ctx.strokeStyle='#c62828'; ctx.lineWidth=2.0;
+  ctx.beginPath();
+  ky_d.forEach((v,i)=>i===0?ctx.moveTo(fx(xpts[i]),fy(v)):ctx.lineTo(fx(xpts[i]),fy(v)));
+  ctx.stroke();
+  // axes
+  ctx.strokeStyle='#222'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(x0,mt); ctx.lineTo(x0,mt+ph); ctx.lineTo(x0+pw,mt+ph); ctx.stroke();
+  // x ticks (integer multiples of the alarm threshold)
+  ctx.fillStyle='#333'; ctx.font=`12px 'Times New Roman', Times, serif`; ctx.textAlign='center';
+  for(let t=0;t<=Math.floor(xhi);t++){
+    const x=fx(t);
+    ctx.beginPath(); ctx.moveTo(x,mt+ph); ctx.lineTo(x,mt+ph+4); ctx.stroke();
+    ctx.fillText(t.toFixed(0),x,mt+ph+17);
+  }
+  // y ticks
+  ctx.textAlign='right';
+  for(let v=0; v<=ymax+1e-9; v+=0.5){
+    const y=mt+ph*(1-v/ymax);
+    ctx.beginPath(); ctx.moveTo(x0-3,y); ctx.lineTo(x0,y); ctx.stroke();
+    ctx.fillText(v.toFixed(1),x0-6,y+4);
+  }
+  // panel title
+  ctx.fillStyle='#111'; ctx.font=`bold 13.5px 'Times New Roman', Times, serif`; ctx.textAlign='center';
+  ctx.fillText(titleStr,x0+pw/2,mt-14);
+  // legend — drawn once, on the left panel only (both panels share the colours)
+  if(x0===ml){
+    const lx=x0+pw-92;
+    ctx.strokeStyle='#1565c0'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(lx,mt+16); ctx.lineTo(lx+22,mt+16); ctx.stroke();
+    ctx.fillStyle='#333'; ctx.textAlign='left'; ctx.font=`12px 'Times New Roman', Times, serif`;
+    ctx.fillText('Healthy',lx+26,mt+20);
+    ctx.strokeStyle='#c62828';
+    ctx.beginPath(); ctx.moveTo(lx,mt+34); ctx.lineTo(lx+22,mt+34); ctx.stroke();
+    ctx.fillText('Damaged',lx+26,mt+38);
+  }
+}
+
+drawPanel(A.h,A.d,ml,'(a) AE-plain');
+drawPanel(B.h,B.d,ml+pw+gap,'(b) PGAE-A — attention');
+
+// shared axis labels
+ctx.fillStyle='#333'; ctx.font=`13px 'Times New Roman', Times, serif`; ctx.textAlign='center';
+ctx.fillText('Anomaly score / threshold',ml+pw/2,H-8);
+ctx.fillText('Anomaly score / threshold',ml+pw+gap+pw/2,H-8);
+ctx.save(); ctx.translate(12,mt+ph/2); ctx.rotate(-Math.PI/2);
+ctx.fillText('Density',0,0); ctx.restore();
+</script>
+
+</body></html>

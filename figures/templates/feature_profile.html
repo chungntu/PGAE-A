@@ -1,0 +1,81 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+<title>Feature profile</title>
+<style>
+  body{margin:0;background:#fff;display:flex;justify-content:center;align-items:center;padding:16px;}
+  canvas,svg{display:block;}
+</style></head><body>
+
+<canvas id="cv" width="860" height="380"></canvas>
+<script>
+const D=__DATA_JSON__;
+const cv=document.getElementById('cv');
+const ctx=cv.getContext('2d');
+const W=860,H=380,mt=38,mb=52,ml=62,mr=24,gap=54;
+const DPR=4; cv.width=W*DPR; cv.height=H*DPR; cv.style.width=W+'px'; cv.style.height=H+'px'; ctx.scale(DPR,DPR);
+const pw=(W-ml-mr-gap)/2, ph=H-mt-mb, N=D.top;
+
+function movAvg(arr,w){return arr.map((_,i)=>{const lo=Math.max(0,i-Math.floor(w/2)),hi=Math.min(arr.length,i+Math.ceil(w/2));return arr.slice(lo,hi).reduce((a,b)=>a+b,0)/(hi-lo);});}
+function drawPanel(hArr,dArr,x0,titleStr){
+  const ymax=Math.max(...hArr,...dArr)*1.12;
+  function fx(i){return x0+i/(N-1)*pw;}
+  function fy(v){return mt+ph-v/ymax*ph;}
+  // grid
+  ctx.strokeStyle='#eee'; ctx.lineWidth=0.8;
+  [0.25,0.5,0.75,1.0].forEach(f=>{
+    const y=mt+ph*(1-f);
+    ctx.beginPath(); ctx.moveTo(x0,y); ctx.lineTo(x0+pw,y); ctx.stroke();
+  });
+  // raw lines (thin, transparent)
+  ctx.globalAlpha=0.18;
+  ctx.strokeStyle='#1565c0'; ctx.lineWidth=0.7;
+  ctx.beginPath(); hArr.forEach((v,i)=>i===0?ctx.moveTo(fx(i),fy(v)):ctx.lineTo(fx(i),fy(v))); ctx.stroke();
+  ctx.strokeStyle='#c62828'; ctx.lineWidth=0.7;
+  ctx.beginPath(); dArr.forEach((v,i)=>i===0?ctx.moveTo(fx(i),fy(v)):ctx.lineTo(fx(i),fy(v))); ctx.stroke();
+  ctx.globalAlpha=1.0;
+  // moving average lines (thick)
+  const maH=movAvg(hArr,25), maD=movAvg(dArr,25);
+  ctx.strokeStyle='#1565c0'; ctx.lineWidth=2.2;
+  ctx.beginPath(); maH.forEach((v,i)=>i===0?ctx.moveTo(fx(i),fy(v)):ctx.lineTo(fx(i),fy(v))); ctx.stroke();
+  ctx.strokeStyle='#c62828'; ctx.lineWidth=2.2;
+  ctx.beginPath(); maD.forEach((v,i)=>i===0?ctx.moveTo(fx(i),fy(v)):ctx.lineTo(fx(i),fy(v))); ctx.stroke();
+  // axes
+  ctx.strokeStyle='#222'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(x0,mt); ctx.lineTo(x0,mt+ph); ctx.lineTo(x0+pw,mt+ph); ctx.stroke();
+  // x ticks
+  ctx.fillStyle='#333'; ctx.font=`12px 'Times New Roman', Times, serif`; ctx.textAlign='center';
+  [0,200,400,600,800,N-1].forEach(i=>{
+    ctx.beginPath(); ctx.moveTo(fx(i),mt+ph); ctx.lineTo(fx(i),mt+ph+4); ctx.stroke();
+    ctx.fillText(i===N-1?N:i,fx(i),mt+ph+17);
+  });
+  // y ticks
+  ctx.textAlign='right';
+  [0,0.25,0.5,0.75,1.0].forEach(f=>{
+    const y=mt+ph*(1-f);
+    ctx.beginPath(); ctx.moveTo(x0-3,y); ctx.lineTo(x0,y); ctx.stroke();
+    ctx.fillText(f.toFixed(2),x0-6,y+4);
+  });
+  // title
+  ctx.fillStyle='#111'; ctx.font=`bold 13.5px 'Times New Roman', Times, serif`; ctx.textAlign='center';
+  ctx.fillText(titleStr,x0+pw/2,mt-16);
+  // legend
+  ctx.strokeStyle='#1565c0'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(x0+6,mt+16); ctx.lineTo(x0+28,mt+16); ctx.stroke();
+  ctx.fillStyle='#333'; ctx.textAlign='left'; ctx.font=`12px 'Times New Roman', Times, serif`;
+  ctx.fillText('Healthy',x0+32,mt+20);
+  ctx.strokeStyle='#c62828';
+  ctx.beginPath(); ctx.moveTo(x0+6,mt+34); ctx.lineTo(x0+28,mt+34); ctx.stroke();
+  ctx.fillText('Damaged',x0+32,mt+38);
+}
+
+drawPanel(D.rh, D.rd, ml, '');
+drawPanel(D.awrh, D.awrd, ml+pw+gap, '');
+
+// x-axis labels
+ctx.fillStyle='#333'; ctx.font=`12.5px 'Times New Roman', Times, serif`; ctx.textAlign='center';
+ctx.fillText('Feature rank (by attention weight)',ml+pw/2,H-6);
+ctx.fillText('Feature rank (by attention weight)',ml+pw+gap+pw/2,H-6);
+ctx.save(); ctx.translate(12,mt+ph/2); ctx.rotate(-Math.PI/2);
+ctx.fillText('Mean residual contribution (normalized)',0,0); ctx.restore();
+</script>
+
+</body></html>

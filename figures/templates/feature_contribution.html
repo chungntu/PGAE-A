@@ -1,0 +1,79 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+<title>Per-feature contribution</title>
+<style>body{margin:0;background:#fff;display:flex;justify-content:center;
+align-items:center;padding:16px;}canvas{display:block;}</style>
+</head><body>
+<canvas id="cv" width="700" height="390"></canvas>
+<script>
+const D=__DATA_JSON__;
+const cv=document.getElementById('cv');
+const ctx=cv.getContext('2d');
+const W=700,H=390;
+const DPR=4; cv.width=W*DPR; cv.height=H*DPR; cv.style.width=W+'px'; cv.style.height=H+'px'; ctx.scale(DPR,DPR);
+const FONT="'Times New Roman', Times, serif";
+
+// ═══════════════════════════════════════════
+//  Per-feature CONTRIBUTION to the healthy-damaged score gap
+//  delta_i = mean_damaged(a_i r_i^2) - mean_healthy(a_i r_i^2), normalized
+//  by max; top-20 contributors highlighted.
+// ═══════════════════════════════════════════
+(function(){
+  const x0=60, x1=675, y0=32, y1=320, pw=x1-x0, ph=y1-y0;
+  const dtot=D.d, b1=D.block1, b2=D.block2;
+  const top20=new Set(D.top20);
+  const vals=D.delta_norm.map(v=>Math.max(0,v));  // clip small negative noise to 0
+  function wx(i){ return x0+i/(dtot-1)*pw; }
+  function wy(v){ return y1-Math.max(0,Math.min(1,v))*ph; }
+  // block backgrounds
+  ctx.fillStyle='rgba(227,242,253,0.5)'; ctx.fillRect(x0,y0,wx(b1)-x0,ph);
+  ctx.fillStyle='rgba(232,245,233,0.5)'; ctx.fillRect(wx(b1),y0,wx(b2)-wx(b1),ph);
+  ctx.fillStyle='rgba(255,243,224,0.5)'; ctx.fillRect(wx(b2),y0,x1-wx(b2),ph);
+  // block labels — above the frame
+  ctx.fillStyle='#555'; ctx.font=`italic 11px ${FONT}`; ctx.textAlign='center';
+  ctx.fillText('Time-domain',wx(b1/2),y0-10);
+  ctx.fillText('PSD',wx((b1+b2)/2),y0-10);
+  ctx.fillText('Transmissibility',wx((b2+dtot)/2),y0-10);
+  // horizontal grid
+  ctx.strokeStyle='#ddd'; ctx.lineWidth=0.6;
+  [0.2,0.4,0.6,0.8,1.0].forEach(v=>{ const y=wy(v); ctx.beginPath(); ctx.moveTo(x0,y); ctx.lineTo(x1,y); ctx.stroke(); });
+  // block boundary lines
+  ctx.strokeStyle='#bbb'; ctx.lineWidth=1.0; ctx.setLineDash([4,3]);
+  [b1,b2].forEach(bi=>{ const x=wx(bi); ctx.beginPath(); ctx.moveTo(x,y0); ctx.lineTo(x,y1); ctx.stroke(); });
+  ctx.setLineDash([]);
+  // gray stems (all non-top-20 features)
+  ctx.strokeStyle='rgba(120,120,120,0.35)'; ctx.lineWidth=0.5;
+  vals.forEach((w,i)=>{
+    if(!top20.has(i)){ const x=wx(i), y=wy(w); ctx.beginPath(); ctx.moveTo(x,y1); ctx.lineTo(x,y); ctx.stroke(); }
+  });
+  // orange top-20 stems
+  ctx.strokeStyle='#e65100'; ctx.lineWidth=1.4;
+  D.top20.forEach(i=>{
+    const x=wx(i), y=wy(vals[i]);
+    ctx.beginPath(); ctx.moveTo(x,y1); ctx.lineTo(x,y); ctx.stroke();
+    ctx.fillStyle='#e65100'; ctx.beginPath(); ctx.arc(x,y,2.4,0,2*Math.PI); ctx.fill();
+  });
+  // axes
+  ctx.strokeStyle='#222'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x0,y1); ctx.lineTo(x1,y1); ctx.stroke();
+  // x ticks
+  ctx.fillStyle='#333'; ctx.font=`11.5px ${FONT}`; ctx.textAlign='center';
+  [0,200,400,600,800,dtot-1].forEach(i=>{ const x=wx(i); ctx.beginPath(); ctx.moveTo(x,y1); ctx.lineTo(x,y1+4); ctx.stroke(); ctx.fillText(i===dtot-1?dtot:i,x,y1+16); });
+  ctx.fillText('Feature index i (original order)',x0+pw/2,H-4);
+  // y ticks
+  ctx.textAlign='right';
+  [0.0,0.2,0.4,0.6,0.8,1.0].forEach(v=>{ const y=wy(v); ctx.beginPath(); ctx.moveTo(x0-3,y); ctx.lineTo(x0,y); ctx.stroke(); ctx.fillText(v.toFixed(1),x0-6,y+4); });
+  ctx.save(); ctx.translate(x0-32,y0+ph/2); ctx.rotate(-Math.PI/2);
+  ctx.textAlign='center'; ctx.font=`11px ${FONT}`;
+  ctx.fillText('Δᵢ / maxⱼ Δⱼ',0,0); ctx.restore();
+  // legend — top right
+  const lx=x1-140;
+  ctx.strokeStyle='#e65100'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(lx,y0+10); ctx.lineTo(lx,y0+22); ctx.stroke();
+  ctx.fillStyle='#e65100'; ctx.font=`11px ${FONT}`; ctx.textAlign='left';
+  ctx.fillText('top 20 (contribution)',lx+5,y0+20);
+  ctx.strokeStyle='rgba(120,120,120,0.6)'; ctx.lineWidth=0.8;
+  ctx.beginPath(); ctx.moveTo(lx,y0+28); ctx.lineTo(lx,y0+40); ctx.stroke();
+  ctx.fillStyle='#555'; ctx.fillText('other',lx+5,y0+38);
+})();
+</script>
+</body></html>
